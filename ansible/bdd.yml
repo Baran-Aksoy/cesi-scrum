@@ -1,0 +1,9 @@
+---
+- name: Déployer PostgreSQL et ses sauvegardes
+  hosts: bdd
+  become: true
+  roles:
+    - common
+    - docker
+    - postgres
+    - pg_backup

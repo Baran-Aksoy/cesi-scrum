@@ -1,0 +1,34 @@
+---
+# La rétention est appliquée par Garage lui-même (règles de « cycle de vie » S3) :
+# chaque jour, il supprime les objets plus vieux que N jours, selon leur préfixe.
+# Seule une clé « owner » peut poser ces règles : la clé de la VM BDD ne peut
+# donc pas modifier la rétention.
+
+- name: Installer AWS CLI (client S3)
+  ansible.builtin.apt:
+    name: awscli
+    state: present
+
+- name: Lire la rétention actuelle du bucket
+  ansible.builtin.command:
+    argv: [aws, s3api, get-bucket-lifecycle-configuration, --bucket, "{{ garage_bucket }}", --output, json]
+  environment: "{{ garage_aws_env }}"
+  register: garage_lifecycle_get
+  changed_when: false
+  failed_when: garage_lifecycle_get.rc != 0 and 'NoSuchLifecycleConfiguration' not in garage_lifecycle_get.stderr
+
+- name: Appliquer la rétention GFS
+  ansible.builtin.command:
+    argv:
+      - aws
+      - s3api
+      - put-bucket-lifecycle-configuration
+      - --bucket
+      - "{{ garage_bucket }}"
+      - --lifecycle-configuration
+      - "{{ garage_lifecycle | to_json }}"
+  environment: "{{ garage_aws_env }}"
+  when: garage_current_rules != garage_lifecycle.Rules
+  changed_when: true
+  vars:
+    garage_current_rules: "{{ (garage_lifecycle_get.stdout | from_json).Rules if garage_lifecycle_get.rc == 0 else [] }}"

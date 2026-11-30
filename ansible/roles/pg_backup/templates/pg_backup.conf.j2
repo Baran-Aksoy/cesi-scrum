@@ -1,0 +1,13 @@
+# {{ ansible_managed }}
+# Configuration lue par pg_backup.sh et pg_restore_backup.sh
+COMPOSE_DIR="{{ pg_backup_compose_dir }}"
+PG_SERVICE="{{ pg_backup_pg_service }}"
+PG_USER="{{ pg_backup_pg_user }}"
+DATABASES="{{ pg_backup_databases | join(' ') }}"
+BACKUP_DIR="{{ pg_backup_dir }}"
+LOCAL_RETENTION_DAYS={{ pg_backup_local_retention_days }}
+LOG_FILE="{{ pg_backup_log }}"
+S3_BUCKET="{{ pg_backup_s3_bucket }}"
+HOST_ID="{{ pg_backup_host_id }}"
+WEEKLY_DAY={{ pg_backup_weekly_day }}
+MONTHLY_DAY={{ pg_backup_monthly_day }}

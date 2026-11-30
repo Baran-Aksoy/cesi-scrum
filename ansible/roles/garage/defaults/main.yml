@@ -1,0 +1,29 @@
+---
+garage_image: dxflrs/garage:v2.6.0
+
+garage_dir: /opt/garage            # docker-compose.yml + garage.toml
+garage_meta_dir: /srv/garage/meta  # métadonnées
+garage_data_dir: /srv/garage/data  # objets stockés
+
+garage_zone: dc1
+garage_capacity: 20G
+garage_s3_port: "{{ s3_port }}"
+garage_s3_region: "{{ s3_region }}"
+garage_bucket: "{{ s3_bucket }}"
+
+# Clés d'accès S3 (identifiants fixés dans le vault, donc stables en cas de réinstallation)
+garage_keys:
+  - name: pg-backup        # utilisée par la VM BDD : lit et écrit les dumps
+    id: "{{ s3_backup_key_id }}"
+    secret: "{{ s3_backup_secret_key }}"
+    permissions: {owner: false, read: true, write: true}
+  - name: pg-backup-admin  # utilisée uniquement par Ansible : pose la rétention
+    id: "{{ s3_admin_key_id }}"
+    secret: "{{ s3_admin_secret_key }}"
+    permissions: {owner: true, read: false, write: false}
+
+# Rétention GFS, en jours (approximation : 1 semaine = 7 j, 1 mois = 31 j)
+garage_retention_days:
+  daily: "{{ backup_retention_daily | int }}"
+  weekly: "{{ backup_retention_weekly | int * 7 }}"
+  monthly: "{{ backup_retention_monthly | int * 31 }}"

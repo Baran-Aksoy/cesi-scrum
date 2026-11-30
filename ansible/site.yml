@@ -1,0 +1,7 @@
+---
+# Déploie tout : d'abord le S3 (il doit exister avant que la VM BDD y envoie ses dumps)
+- name: VM S3
+  ansible.builtin.import_playbook: s3.yml
+
+- name: VM BDD
+  ansible.builtin.import_playbook: bdd.yml

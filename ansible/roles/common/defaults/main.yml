@@ -1,0 +1,17 @@
+---
+common_timezone: Europe/Paris
+
+# Dépendances installées sur les 2 VMs
+# (python3-debian est requis par le module deb822_repository du rôle docker)
+common_packages:
+  - ca-certificates
+  - curl
+  - gnupg
+  - python3-debian
+  - cron
+  - logrotate
+  - jq
+
+# Connexion SSH par clé uniquement (mots de passe refusés)
+common_ssh_hardening: true
+common_ssh_permit_root_login: prohibit-password

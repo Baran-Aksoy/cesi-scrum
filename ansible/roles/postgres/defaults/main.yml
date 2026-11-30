@@ -1,0 +1,13 @@
+---
+# docker-compose livré par l'autre équipe (dossier livraison/ à la racine du projet)
+postgres_compose_src: "{{ playbook_dir }}/../livraison/bdd/docker-compose.yml"
+
+postgres_dir: /opt/bdd        # où le compose est déployé sur la VM
+postgres_service: postgres    # nom du service PostgreSQL dans le compose livré
+
+postgres_user: app
+postgres_db: appdb
+# postgres_password : défini dans group_vars/all (vault)
+
+# Variables supplémentaires à écrire dans le .env (si le compose livré en attend)
+postgres_env_extra: {}

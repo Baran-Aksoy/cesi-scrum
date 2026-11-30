@@ -1,0 +1,8 @@
+---
+- name: Déployer le stockage S3 (Garage)
+  hosts: s3
+  become: true
+  roles:
+    - common
+    - docker
+    - garage

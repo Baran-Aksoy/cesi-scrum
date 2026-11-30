@@ -1,0 +1,93 @@
+---
+# --- Bucket ---
+- name: Chercher le bucket
+  ansible.builtin.command:
+    argv: [docker, exec, garage, /garage, json-api, GetBucketInfo, "{{ {'globalAlias': garage_bucket} | to_json }}"]
+  register: garage_bucket_get
+  changed_when: false
+  failed_when: garage_bucket_get.rc != 0 and 'NoSuchBucket' not in garage_bucket_get.stderr
+
+- name: Créer le bucket
+  ansible.builtin.command:
+    argv: [docker, exec, garage, /garage, json-api, CreateBucket, "{{ {'globalAlias': garage_bucket} | to_json }}"]
+  register: garage_bucket_create
+  changed_when: true
+  when: garage_bucket_get.rc != 0
+
+- name: Mémoriser les informations du bucket
+  ansible.builtin.set_fact:
+    garage_bucket_info: "{{ (garage_bucket_create.stdout if garage_bucket_get.rc != 0 else garage_bucket_get.stdout) | from_json }}"
+
+# --- Clés d'accès ---
+- name: Chercher les clés d'accès
+  ansible.builtin.command:
+    argv: [docker, exec, garage, /garage, json-api, GetKeyInfo, "{{ {'id': item.id} | to_json }}"]
+  loop: "{{ garage_keys }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: garage_key_get
+  changed_when: false
+  failed_when: garage_key_get.rc != 0 and 'NoSuchAccessKey' not in garage_key_get.stderr
+
+- name: Importer les clés d'accès (identifiants issus du vault)
+  ansible.builtin.command:
+    argv:
+      - docker
+      - exec
+      - garage
+      - /garage
+      - json-api
+      - ImportKey
+      - "{{ {'accessKeyId': item.item.id, 'secretAccessKey': item.item.secret, 'name': item.item.name} | to_json }}"
+  loop: "{{ garage_key_get.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  when: item.rc != 0
+  changed_when: true
+  no_log: true
+
+# --- Permissions des clés sur le bucket ---
+# AllowBucketKey active les droits voulus, DenyBucketKey retire les autres.
+- name: Accorder les droits des clés sur le bucket
+  ansible.builtin.command:
+    argv:
+      - docker
+      - exec
+      - garage
+      - /garage
+      - json-api
+      - AllowBucketKey
+      - "{{ {'bucketId': garage_bucket_info.id, 'accessKeyId': item.id, 'permissions': item.permissions} | to_json }}"
+  loop: "{{ garage_keys }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: garage_current_perms != item.permissions
+  changed_when: true
+  vars:
+    garage_current_perms: >-
+      {{ garage_bucket_info['keys'] | selectattr('accessKeyId', 'equalto', item.id)
+         | map(attribute='permissions') | first | default({}) }}
+
+- name: Retirer les droits non voulus
+  ansible.builtin.command:
+    argv:
+      - docker
+      - exec
+      - garage
+      - /garage
+      - json-api
+      - DenyBucketKey
+      - >-
+        {{ {'bucketId': garage_bucket_info.id, 'accessKeyId': item.id,
+            'permissions': {'owner': not item.permissions.owner,
+                            'read': not item.permissions.read,
+                            'write': not item.permissions.write}} | to_json }}
+  loop: "{{ garage_keys }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: garage_current_perms != item.permissions
+  changed_when: true
+  vars:
+    garage_current_perms: >-
+      {{ garage_bucket_info['keys'] | selectattr('accessKeyId', 'equalto', item.id)
+         | map(attribute='permissions') | first | default({}) }}

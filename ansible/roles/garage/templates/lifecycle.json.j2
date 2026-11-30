@@ -1,0 +1,13 @@
+{
+  "Rules": [
+{% for tier in ['daily', 'weekly', 'monthly'] %}
+    {
+      "ID": "{{ tier }}",
+      "Status": "Enabled",
+      "Filter": {"Prefix": "{{ tier }}/"},
+      "Expiration": {"Days": {{ garage_retention_days[tier] | int }}},
+      "AbortIncompleteMultipartUpload": {"DaysAfterInitiation": 1}
+    }{{ ',' if not loop.last }}
+{% endfor %}
+  ]
+}

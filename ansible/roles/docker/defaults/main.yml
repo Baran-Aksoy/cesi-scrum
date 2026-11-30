@@ -1,0 +1,23 @@
+---
+# Docker Engine + plugin Compose depuis le dépôt officiel Docker
+docker_packages:
+  - docker-ce
+  - docker-ce-cli
+  - containerd.io
+  - docker-buildx-plugin
+  - docker-compose-plugin
+
+# Paquets Debian qui entrent en conflit avec le dépôt officiel
+docker_conflicting_packages:
+  - docker.io
+  - docker-doc
+  - docker-compose
+  - podman-docker
+  - containerd
+  - runc
+
+docker_apt_arch: "{{ 'arm64' if ansible_facts['architecture'] == 'aarch64' else 'amd64' }}"
+
+# Rotation des logs des conteneurs (évite de remplir le disque)
+docker_log_max_size: 10m
+docker_log_max_file: "3"

@@ -1,0 +1,3 @@
+---
+# Espace disque réservé à Garage sur la VM S3
+garage_capacity: 20G

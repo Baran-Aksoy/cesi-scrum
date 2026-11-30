@@ -1,0 +1,78 @@
+---
+- name: Installer AWS CLI (client S3)
+  ansible.builtin.apt:
+    name: awscli
+    state: present
+
+- name: Créer les répertoires de sauvegarde
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: /etc/pg_backup, mode: "0700"}
+    - {path: "{{ pg_backup_dir }}", mode: "0700"}
+    - {path: /var/lib/pg_backup, mode: "0755"}
+
+- name: Générer la configuration de la sauvegarde
+  ansible.builtin.template:
+    src: pg_backup.conf.j2
+    dest: /etc/pg_backup/pg_backup.conf
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Générer les identifiants S3
+  ansible.builtin.template:
+    src: s3.env.j2
+    dest: /etc/pg_backup/s3.env
+    owner: root
+    group: root
+    mode: "0600"
+  diff: false  # contient la clé secrète
+
+- name: Installer les scripts de sauvegarde et de restauration
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/usr/local/sbin/{{ item }}"
+    owner: root
+    group: root
+    mode: "0750"
+  loop:
+    - pg_backup.sh
+    - pg_restore_backup.sh
+
+- name: Configurer la rotation du journal
+  ansible.builtin.template:
+    src: logrotate.j2
+    dest: /etc/logrotate.d/pg_backup
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Vérifier l'accès au bucket S3 depuis la VM BDD
+  ansible.builtin.command:
+    argv: [aws, s3, ls, "s3://{{ pg_backup_s3_bucket }}/"]
+  environment: "{{ pg_backup_aws_env }}"
+  register: pg_backup_s3_check
+  until: pg_backup_s3_check.rc == 0
+  retries: 5
+  delay: 3
+  changed_when: false
+
+- name: Planifier la sauvegarde quotidienne (cron)
+  ansible.builtin.cron:
+    name: Sauvegarde PostgreSQL vers S3
+    cron_file: pg_backup
+    user: root
+    minute: "{{ pg_backup_cron_minute }}"
+    hour: "{{ pg_backup_cron_hour }}"
+    job: "/usr/local/sbin/pg_backup.sh > /dev/null 2>> {{ pg_backup_log }}"
+
+- name: Lancer une première sauvegarde pour valider la chaîne complète
+  ansible.builtin.command: /usr/local/sbin/pg_backup.sh
+  args:
+    creates: /var/lib/pg_backup/last_success
+  when: pg_backup_run_after_deploy

@@ -1,0 +1,44 @@
+---
+# Un nœud Garage neuf n'a pas de rôle : il faut lui attribuer une zone et
+# une capacité, puis appliquer ce « layout » (une seule fois).
+
+- name: Lire l'identifiant du nœud Garage
+  ansible.builtin.command: docker exec garage /garage node id -q
+  register: garage_node_id_raw
+  changed_when: false
+
+- name: Lire le layout du cluster
+  ansible.builtin.command: docker exec garage /garage json-api GetClusterLayout
+  register: garage_layout_raw
+  changed_when: false
+
+- name: Mémoriser le nœud et le layout
+  ansible.builtin.set_fact:
+    garage_node_id: "{{ garage_node_id_raw.stdout.split('@')[0] }}"
+    garage_layout: "{{ garage_layout_raw.stdout | from_json }}"
+
+- name: Attribuer un rôle au nœud et appliquer le layout
+  when: garage_node_id not in (garage_layout.roles | map(attribute='id'))
+  block:
+    - name: Attribuer zone et capacité au nœud
+      ansible.builtin.command:
+        argv:
+          - docker
+          - exec
+          - garage
+          - /garage
+          - layout
+          - assign
+          - "{{ garage_node_id }}"
+          - --zone
+          - "{{ garage_zone }}"
+          - --capacity
+          - "{{ garage_capacity }}"
+          - --tag
+          - "{{ inventory_hostname }}"
+      changed_when: true
+
+    - name: Appliquer le layout
+      ansible.builtin.command: >-
+        docker exec garage /garage layout apply --version {{ garage_layout.version | int + 1 }}
+      changed_when: true

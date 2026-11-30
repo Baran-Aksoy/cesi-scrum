@@ -1,0 +1,10 @@
+---
+garage_aws_env:
+  AWS_ACCESS_KEY_ID: "{{ s3_admin_key_id }}"
+  AWS_SECRET_ACCESS_KEY: "{{ s3_admin_secret_key }}"
+  AWS_DEFAULT_REGION: "{{ garage_s3_region }}"
+  AWS_ENDPOINT_URL: "http://127.0.0.1:{{ garage_s3_port }}"
+
+# Règles rendues depuis un template JSON pour garder des entiers
+# (comparaison exacte avec ce que renvoie Garage => tâche idempotente)
+garage_lifecycle: "{{ lookup('ansible.builtin.template', 'lifecycle.json.j2') | from_json }}"

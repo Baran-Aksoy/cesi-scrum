@@ -1,0 +1,8 @@
+---
+# Base créée au premier démarrage du conteneur PostgreSQL
+postgres_user: app
+postgres_db: appdb
+
+# Heure de la sauvegarde (cron)
+pg_backup_cron_hour: "2"
+pg_backup_cron_minute: "0"

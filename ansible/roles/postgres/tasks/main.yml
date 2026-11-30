@@ -1,0 +1,76 @@
+---
+- name: Vérifier que le docker-compose a bien été livré
+  ansible.builtin.stat:
+    path: "{{ postgres_compose_src }}"
+  delegate_to: localhost
+  become: false
+  register: postgres_compose_stat
+
+- name: Arrêter si la livraison est absente
+  ansible.builtin.assert:
+    that: postgres_compose_stat.stat.exists
+    fail_msg: >-
+      docker-compose introuvable : {{ postgres_compose_src }}.
+      L'équipe « livraison » doit le déposer dans livraison/bdd/ (voir livraison/README.md).
+    quiet: true
+
+- name: Créer le répertoire du projet PostgreSQL
+  ansible.builtin.file:
+    path: "{{ postgres_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Copier le docker-compose livré
+  ansible.builtin.copy:
+    src: "{{ postgres_compose_src }}"
+    dest: "{{ postgres_dir }}/docker-compose.yml"
+    owner: root
+    group: root
+    mode: "0640"
+
+- name: Générer le fichier .env (identifiants issus du vault)
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ postgres_dir }}/.env"
+    owner: root
+    group: root
+    mode: "0600"
+  diff: false  # contient le mot de passe
+
+- name: Lister les services du compose livré
+  ansible.builtin.command: docker compose config --services
+  args:
+    chdir: "{{ postgres_dir }}"
+  register: postgres_services
+  changed_when: false
+
+- name: Vérifier que le service PostgreSQL attendu existe
+  ansible.builtin.assert:
+    that: postgres_service in postgres_services.stdout_lines
+    fail_msg: >-
+      Le compose livré ne contient pas de service « {{ postgres_service }} »
+      (services trouvés : {{ postgres_services.stdout_lines | join(', ') }}).
+      Adapter la variable postgres_service.
+    quiet: true
+
+- name: Démarrer PostgreSQL
+  community.docker.docker_compose_v2:
+    project_src: "{{ postgres_dir }}"
+    state: present
+    pull: missing
+    wait: true
+    wait_timeout: 120
+
+- name: Attendre que PostgreSQL accepte les connexions
+  ansible.builtin.command: >-
+    docker compose exec -T {{ postgres_service }}
+    pg_isready -U {{ postgres_user }} -d {{ postgres_db }}
+  args:
+    chdir: "{{ postgres_dir }}"
+  register: postgres_ready
+  until: postgres_ready.rc == 0
+  retries: 20
+  delay: 3
+  changed_when: false

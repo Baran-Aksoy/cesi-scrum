@@ -1,0 +1,56 @@
+---
+- name: Créer les répertoires de Garage
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: "{{ garage_dir }}", mode: "0750"}
+    - {path: "{{ garage_meta_dir }}", mode: "0700"}
+    - {path: "{{ garage_data_dir }}", mode: "0700"}
+
+- name: Générer la configuration garage.toml
+  ansible.builtin.template:
+    src: garage.toml.j2
+    dest: "{{ garage_dir }}/garage.toml"
+    owner: root
+    group: root
+    mode: "0600"
+  diff: false  # contient des secrets
+  notify: Redémarrer Garage
+
+- name: Générer le docker-compose de Garage
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ garage_dir }}/docker-compose.yml"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Démarrer Garage
+  community.docker.docker_compose_v2:
+    project_src: "{{ garage_dir }}"
+    state: present
+    pull: missing
+
+- name: Appliquer un éventuel changement de configuration
+  ansible.builtin.meta: flush_handlers
+
+- name: Attendre que Garage réponde
+  ansible.builtin.command: docker exec garage /garage status
+  register: garage_status
+  until: garage_status.rc == 0
+  retries: 15
+  delay: 2
+  changed_when: false
+
+- name: Initialiser le nœud (layout)
+  ansible.builtin.import_tasks: layout.yml
+
+- name: Créer le bucket et les clés d'accès
+  ansible.builtin.import_tasks: bucket.yml
+
+- name: Poser la rétention GFS sur le bucket
+  ansible.builtin.import_tasks: lifecycle.yml

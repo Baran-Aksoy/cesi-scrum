@@ -1,0 +1,32 @@
+---
+pg_backup_dir: /var/backups/postgres     # copies locales
+pg_backup_local_retention_days: 3        # durée de conservation des copies locales
+pg_backup_log: /var/log/pg_backup.log
+pg_backup_databases: []                  # vide = toutes les bases
+
+# Planification cron (tous les jours à 02:00)
+pg_backup_cron_hour: "2"
+pg_backup_cron_minute: "0"
+
+# Rétention GFS : jour de la sauvegarde hebdo (1 = lundi … 7 = dimanche)
+# et jour du mois de la sauvegarde mensuelle
+pg_backup_weekly_day: 7
+pg_backup_monthly_day: 1
+
+# Lancer une première sauvegarde à la fin du déploiement pour valider la chaîne
+pg_backup_run_after_deploy: true
+
+# Identifiant de la VM dans les chemins S3 : <niveau>/<host_id>/<horodatage>/
+pg_backup_host_id: "{{ inventory_hostname }}"
+
+# Lien avec le rôle postgres
+pg_backup_compose_dir: "{{ postgres_dir }}"
+pg_backup_pg_service: "{{ postgres_service }}"
+pg_backup_pg_user: "{{ postgres_user }}"
+
+# Accès S3 (clé « pg-backup » créée par le rôle garage)
+pg_backup_s3_endpoint: "{{ s3_endpoint_url }}"
+pg_backup_s3_bucket: "{{ s3_bucket }}"
+pg_backup_s3_region: "{{ s3_region }}"
+pg_backup_s3_key_id: "{{ s3_backup_key_id }}"
+pg_backup_s3_secret_key: "{{ s3_backup_secret_key }}"

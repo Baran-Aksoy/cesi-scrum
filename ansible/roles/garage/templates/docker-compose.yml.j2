@@ -1,0 +1,18 @@
+# {{ ansible_managed }}
+services:
+  garage:
+    image: {{ garage_image }}
+    container_name: garage
+    restart: unless-stopped
+    ports:
+      # Seul l'API S3 est exposée (pour la VM BDD) ; RPC et admin restent internes
+      - "{{ garage_s3_port }}:3900"
+    volumes:
+      - ./garage.toml:/etc/garage.toml:ro
+      - {{ garage_meta_dir }}:/var/lib/garage/meta
+      - {{ garage_data_dir }}:/var/lib/garage/data
+    healthcheck:
+      test: ["CMD", "/garage", "status"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
