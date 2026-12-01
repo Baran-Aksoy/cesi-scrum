@@ -103,3 +103,71 @@
   retries: 20
   delay: 3
   changed_when: false
+
+# --- Connexion de l'API (contrat C8 : port 5432 publié sur la VM) ---
+- name: Trouver l'adresse de PostgreSQL sur la VM (port publié)
+  ansible.builtin.command:
+    argv: [docker, compose, port, "{{ postgres_service }}", "5432"]
+  args:
+    chdir: "{{ postgres_dir }}"
+  register: postgres_published
+  changed_when: false
+
+- name: Retenir l'adresse de PostgreSQL pour l'API
+  ansible.builtin.set_fact:
+    # 0.0.0.0 / :: (toutes les interfaces) -> on passe par 127.0.0.1
+    postgres_host_addr: >-
+      {{ '127.0.0.1' if (postgres_published.stdout | trim).rsplit(':', 1)[0] in ['0.0.0.0', '[::]', '::', '']
+         else (postgres_published.stdout | trim).rsplit(':', 1)[0] }}
+    postgres_host_port: "{{ (postgres_published.stdout | trim).rsplit(':', 1)[1] }}"
+
+- name: Vérifier que PostgreSQL répond sur la VM
+  ansible.builtin.wait_for:
+    host: "{{ postgres_host_addr }}"
+    port: "{{ postgres_host_port | int }}"
+    timeout: 30
+
+- name: Créer l'utilisateur PostgreSQL de l'API (lecture seule)
+  ansible.builtin.command:
+    argv: [docker, compose, exec, -T, "{{ postgres_service }}",
+           psql, -U, "{{ postgres_user }}", -d, "{{ postgres_db }}", -qAtX, -v, ON_ERROR_STOP=1]
+    # SQL (avec le mot de passe) envoyé sur l'entrée standard : invisible dans « ps »
+    stdin: "{{ lookup('ansible.builtin.template', 'api_user.sql.j2') }}"
+  args:
+    chdir: "{{ postgres_dir }}"
+  register: postgres_api_sql
+  changed_when: "'CREE' in postgres_api_sql.stdout_lines"
+  no_log: true  # contient le mot de passe de l'API
+  when: postgres_api_user | length > 0
+
+- name: Trouver l'image du service PostgreSQL (pour le client psql du test)
+  ansible.builtin.command: docker compose config --format json
+  args:
+    chdir: "{{ postgres_dir }}"
+  register: postgres_compose_config
+  changed_when: false
+  no_log: true  # la configuration contient le mot de passe du .env
+  when: postgres_api_user | length > 0
+
+# Même chemin que l'API : depuis la VM, par le port publié, avec mot de passe.
+# (Dans le conteneur, 127.0.0.1 est en « trust » : le mot de passe n'y serait pas vérifié.)
+- name: Vérifier la connexion de l'API (port publié, utilisateur, mot de passe)
+  ansible.builtin.command:
+    argv: [docker, run, --rm, -i, --network, host, --entrypoint, sh,
+           "{{ (postgres_compose_config.stdout | from_json).services[postgres_service].image }}", -c,
+           'read -r PGPASSWORD && export PGPASSWORD &&
+            psql -h "$1" -p "$2" -U "$3" -d "$4" -qAtX -v ON_ERROR_STOP=1 -c "SELECT current_user"',
+           sh, "{{ postgres_host_addr }}", "{{ postgres_host_port }}", "{{ postgres_api_user }}", "{{ postgres_db }}"]
+    stdin: "{{ postgres_api_password }}"
+  register: postgres_api_check
+  changed_when: false
+  failed_when: postgres_api_check.rc != 0 or postgres_api_check.stdout | trim != postgres_api_user
+  no_log: true
+  when: postgres_api_user | length > 0
+
+- name: Afficher les paramètres de connexion de l'API
+  ansible.builtin.debug:
+    msg: >-
+      API -> host={{ postgres_host_addr }} port={{ postgres_host_port }}
+      dbname={{ postgres_db }} user={{ postgres_api_user }} (mot de passe : vault_postgres_api_password)
+  when: postgres_api_user | length > 0

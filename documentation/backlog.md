@@ -43,8 +43,8 @@ Statuts : ✅ fait · 🔄 en cours · ⬜ à faire
 
 | ID | User story | Critères d'acceptation | Pts | Statut |
 |---|---|---|---|---|
-| US05 | En tant qu'équipe « livraison », je veux un contrat d'interface pour le docker-compose, afin de livrer un fichier compatible | `livraison/README.md` décrit les règles (C1 à C7 : service, variables, images, volume, redémarrage) ; `livraison/verifier-compose.sh` les contrôle, et Ansible refuse un compose non conforme sans toucher à celui en service | 2 | ✅ |
-| US06 | En tant qu'équipe API, je veux PostgreSQL déployé en conteneur à partir du compose livré, afin d'y connecter l'API | `ansible-playbook bdd.yml` démarre PostgreSQL, qui répond à `pg_isready` | 5 | ✅ |
+| US05 | En tant qu'équipe « livraison », je veux un contrat d'interface pour le docker-compose, afin de livrer un fichier compatible | `livraison/README.md` décrit les règles (C1 à C8 : service, variables, images, volume, redémarrage, port publié) ; `livraison/verifier-compose.sh` les contrôle, et Ansible refuse un compose non conforme sans toucher à celui en service | 2 | ✅ |
+| US06 | En tant qu'équipe API, je veux PostgreSQL déployé en conteneur à partir du compose livré, afin d'y connecter l'API | `ansible-playbook bdd.yml` démarre PostgreSQL, qui répond à `pg_isready` ; un utilisateur `api` en lecture seule est créé et la connexion de l'API est testée depuis la VM (port publié + mot de passe) | 5 | ✅ |
 | US07 | En tant qu'admin, je veux un stockage S3 sur la VM S3, afin de garder les sauvegardes hors de la VM BDD | Garage démarré, bucket `pg-backups` créé, clés d'accès en place | 5 | ✅ |
 | US08 | En tant que référent sécurité, je veux que les secrets soient chiffrés, afin qu'aucun mot de passe ne soit lisible dans le dépôt | `vault.yml` chiffré avec Ansible Vault | 2 | ✅ |
 

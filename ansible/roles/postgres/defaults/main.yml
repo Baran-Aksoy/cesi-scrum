@@ -13,3 +13,9 @@ postgres_db: appdb
 
 # Variables supplémentaires à écrire dans le .env (si le compose livré en attend)
 postgres_env_extra: {}
+
+# Utilisateur de l'API : lecture seule (SELECT) sur ces schémas. Vide = pas d'utilisateur API.
+# postgres_api_password : défini dans group_vars/all (vault)
+postgres_api_user: api
+postgres_api_schemas:
+  - public

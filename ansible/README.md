@@ -54,7 +54,7 @@ agile/
 │       ├── pg_backup/               script de dump, cron, restauration, logrotate
 │       └── pg_to_dwh/               envoi nocturne des tables PostgreSQL vers ClickHouse
 └── livraison/                       ← déposé par l'équipe « livraison »
-    ├── README.md                    contrat d'interface du compose (règles C1 à C7)
+    ├── README.md                    contrat d'interface du compose (règles C1 à C8)
     ├── verifier-compose.sh          vérifie le contrat (lancé aussi par Ansible)
     └── bdd/docker-compose.yml       compose PostgreSQL livré
 ```
@@ -157,14 +157,15 @@ Le script génère des valeurs aléatoires dans `inventory/group_vars/all/vault.
 
 | Secret | Usage |
 |---|---|
-| `vault_postgres_password` | Mot de passe de l'utilisateur PostgreSQL `app` |
+| `vault_postgres_password` | Mot de passe de l'utilisateur PostgreSQL `app` (superutilisateur) |
+| `vault_postgres_api_password` | Mot de passe de l'utilisateur PostgreSQL `api` (lecture seule, utilisé par l'API) |
 | `vault_garage_rpc_secret`, `vault_garage_admin_token` | Configuration interne de Garage |
 | `vault_s3_backup_key_id` / `_secret_key` | Clé S3 de la VM BDD (lecture et écriture des dumps) |
 | `vault_s3_admin_key_id` / `_secret_key` | Clé S3 « owner » qui ne sert qu'à poser la rétention |
 | `vault_dwh_etl_password` | Mot de passe ClickHouse de l'utilisateur `etl` (envoi depuis la VM BDD) |
 | `vault_dwh_analyst_password` | Mot de passe ClickHouse de l'utilisateur `analyste` (lecture seule) |
 
-> Vault créé avant l'ajout de l'entrepôt : ajouter les 2 secrets `vault_dwh_*` avec `ansible-vault edit inventory/group_vars/all/vault.yml` (valeurs : `openssl rand -hex 16`).
+> Vault créé avant l'ajout de l'entrepôt ou de l'utilisateur API : ajouter les secrets manquants (`vault_dwh_*`, `vault_postgres_api_password`) avec `ansible-vault edit inventory/group_vars/all/vault.yml` (valeurs : `openssl rand -hex 16`).
 
 Consulter ou modifier : `ansible-vault view|edit inventory/group_vars/all/vault.yml`.
 
@@ -216,6 +217,33 @@ sudo docker ps                                     # conteneur garage « healthy
 sudo docker exec garage /garage bucket info pg-backups
 sudo docker exec clickhouse clickhouse-client -q "SHOW TABLES FROM dwh"   # tables de l'entrepôt
 ```
+
+### Connexion de l'API à PostgreSQL
+
+Le rôle `postgres` prépare tout ce qu'il faut à l'API, à chaque déploiement :
+
+1. il lit le port publié par le compose livré (`docker compose port postgres 5432`, règle C8 du contrat) ;
+2. il crée l'utilisateur **`api`**, en **lecture seule** : `SELECT` sur les tables du schéma `public`, y compris celles créées plus tard par `app`. Il remet aussi son mot de passe (vault) et ses droits ;
+3. il **teste la connexion comme l'API** : depuis la VM, par le port publié, avec l'utilisateur `api` et son mot de passe. Si le test échoue, le déploiement échoue.
+
+Paramètres pour l'équipe API (affichés à la fin du rôle `postgres`) :
+
+| Paramètre | Valeur |
+|---|---|
+| Hôte / port | `127.0.0.1` / port publié par le compose (`5432` dans l'exemple), **depuis la VM BDD** |
+| Base | `appdb` (`postgres_db`) |
+| Utilisateur | `api` (`postgres_api_user`) |
+| Mot de passe | `vault_postgres_api_password` : `ansible-vault view inventory/group_vars/all/vault.yml` |
+
+Le rôle `api` reçoit ces valeurs directement (`DB_DSN` de son docker-compose). L'API ne se connecte **jamais** avec `app`, le superutilisateur.
+
+Tester à la main depuis la VM BDD :
+
+```bash
+sudo docker run --rm -it --network host postgres:17 psql -h 127.0.0.1 -p 5432 -U api -d appdb -c '\dt'
+```
+
+Besoin d'écrire, ou d'un autre schéma : changer `postgres_api_schemas`, ou demander un utilisateur dédié (ticket au backlog).
 
 ---
 
@@ -413,6 +441,7 @@ Le déploiement lance une première sauvegarde (de la base encore vide) : elle e
 | `pg_backup_cron_hour` / `_minute` | `2` / `0` | `group_vars/bdd.yml` | Heure de la sauvegarde |
 | `garage_capacity` | `20G` | `group_vars/s3.yml` | Espace réservé au S3 |
 | `postgres_service` | `postgres` | `roles/postgres/defaults` | Nom du service dans le compose livré |
+| `postgres_api_user` / `postgres_api_schemas` | `api` / `[public]` | `roles/postgres/defaults` | Utilisateur de l'API (lecture seule) et schémas lisibles. `postgres_api_user: ""` = pas d'utilisateur API |
 | `pg_backup_databases` | `[]` (toutes) | `roles/pg_backup/defaults` | Bases à sauvegarder |
 | `pg_backup_local_retention_days` | `3` | `roles/pg_backup/defaults` | Copies locales |
 | `pg_backup_weekly_day` / `pg_backup_monthly_day` | `7` / `1` | `roles/pg_backup/defaults` | Jour de la sauvegarde hebdo (7 = dimanche) / mensuelle |
@@ -438,6 +467,9 @@ Le déploiement lance une première sauvegarde (de la base encore vide) : elle e
 | `Le docker-compose livré ne respecte pas le contrat` | Lire les lignes `[ERREUR] Cx …` affichées juste avant : chaque code renvoie à une règle de [livraison/README.md](../livraison/README.md). À corriger par l'équipe livraison (`livraison/verifier-compose.sh`) ; rien n'a été modifié sur la VM |
 | `C2 pas de service « postgres »` | Le service a un autre nom : le renommer, ou (après accord) définir `postgres_service` dans `group_vars/bdd.yml` |
 | `C1 variables non fournies par Ansible : X` | Le compose attend une variable de plus : l'ajouter dans `postgres_env_extra` (`group_vars/bdd.yml`) |
+| `'vault_postgres_api_password' is undefined` | Vault créé avant l'ajout de l'utilisateur API : ajouter ce secret (étape 3) |
+| Tâche « Vérifier que PostgreSQL répond sur la VM » en échec | Le port publié n'écoute pas : `sudo docker compose --project-directory /opt/bdd ps` et `… logs postgres` |
+| Tâche « Vérifier la connexion de l'API » en échec | Mot de passe `api` refusé ou `pg_hba.conf` personnalisé qui bloque les connexions TCP : relancer le playbook (le mot de passe est remis), sinon voir les logs PostgreSQL |
 | Tâche « Vérifier l'accès au bucket S3 » en échec | VM S3 éteinte, `s3.yml` pas encore lancé, ou port 3900 bloqué entre les VMs |
 | Sauvegarde en échec la nuit | `grep ERREUR /var/log/pg_backup.log` sur la VM BDD, puis voir [mco.md](../documentation/mco.md) |
 | `'vault_dwh_etl_password' is undefined` | Vault créé avant l'ajout de l'entrepôt : ajouter les secrets `vault_dwh_*` (étape 3) |

@@ -187,6 +187,19 @@ case "$restart" in
   *) erreur "C7 restart: $restart : utiliser « unless-stopped » pour redémarrer après un reboot de la VM" ;;
 esac
 
+# --- C8. Port 5432 publié sur la VM (connexion de l'API) ---
+if [[ "$(q "$S.network_mode // \"\"")" == host ]]; then
+  erreur "C8 network_mode: host interdit : publier le port avec « ports: - \"127.0.0.1:5432:5432\" »"
+else
+  publie=$(q "$S.ports // [] | map(select(.target == 5432)) | first // empty
+    | ((.host_ip // \"\") + \":\" + (.published // \"5432\" | tostring))")
+  if [[ -z "$publie" ]]; then
+    erreur "C8 le port 5432 du service « $SERVICE » n'est pas publié : l'API ne pourrait pas se connecter (ajouter « ports: - \"127.0.0.1:5432:5432\" »)"
+  else
+    ok "C8 port 5432 publié sur la VM (${publie#:})"
+  fi
+fi
+
 # --- Recommandations (non bloquantes) ---
 if [[ -z "$tag" || "$tag" == latest ]]; then
   attention "R1 image « $image » sans version : fixer la version majeure (ex. postgres:17), un changement de majeure rend le volume illisible"

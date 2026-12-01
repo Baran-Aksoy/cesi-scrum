@@ -26,6 +26,8 @@ dwh_analyst_user: analyste   # lecture seule (outils d'analyse)
 
 # --- Secrets (valeurs dans vault.yml) ---
 postgres_password: "{{ vault_postgres_password }}"
+# Utilisateur PostgreSQL de l'API (lecture seule)
+postgres_api_password: "{{ vault_postgres_api_password }}"
 garage_rpc_secret: "{{ vault_garage_rpc_secret }}"
 garage_admin_token: "{{ vault_garage_admin_token }}"
 # Clé S3 utilisée par la VM BDD pour envoyer les dumps (lecture + écriture)

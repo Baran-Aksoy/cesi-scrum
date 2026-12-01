@@ -15,6 +15,7 @@ hex() { openssl rand -hex "$1"; }
 cat > "$OUT" <<EOF
 ---
 vault_postgres_password: "$(hex 16)"
+vault_postgres_api_password: "$(hex 16)"
 vault_garage_rpc_secret: "$(hex 32)"
 vault_garage_admin_token: "$(hex 32)"
 # Format imposé par Garage : GK + 24 caractères hexa / secret de 64 caractères hexa
