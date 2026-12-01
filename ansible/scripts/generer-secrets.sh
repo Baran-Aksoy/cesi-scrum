@@ -22,6 +22,7 @@ vault_s3_backup_key_id: "GK$(hex 12)"
 vault_s3_backup_secret_key: "$(hex 32)"
 vault_s3_admin_key_id: "GK$(hex 12)"
 vault_s3_admin_secret_key: "$(hex 32)"
+vault_api_key: "$(hex 32)" 
 EOF
 
 ansible-vault encrypt "$OUT"

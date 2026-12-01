@@ -1,0 +1,76 @@
+---
+- name: Créer les répertoires de l'envoi vers l'entrepôt
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: /etc/pg_to_dwh, mode: "0700"}
+    - {path: /var/lib/pg_to_dwh, mode: "0755"}
+
+- name: Générer la configuration de l'envoi
+  ansible.builtin.template:
+    src: pg_to_dwh.conf.j2
+    dest: /etc/pg_to_dwh/pg_to_dwh.conf
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Générer les identifiants ClickHouse
+  ansible.builtin.template:
+    src: curl.conf.j2
+    dest: /etc/pg_to_dwh/curl.conf
+    owner: root
+    group: root
+    mode: "0600"
+  diff: false  # contient le mot de passe
+
+- name: Installer le script d'envoi
+  ansible.builtin.copy:
+    src: pg_to_dwh.sh
+    dest: /usr/local/sbin/pg_to_dwh.sh
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Configurer la rotation du journal
+  ansible.builtin.template:
+    src: logrotate.j2
+    dest: /etc/logrotate.d/pg_to_dwh
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Vérifier l'accès à l'entrepôt depuis la VM BDD
+  ansible.builtin.command:
+    argv:
+      - curl
+      - -sS
+      - --fail-with-body
+      - -K
+      - /etc/pg_to_dwh/curl.conf
+      - --data-binary
+      - "EXISTS DATABASE {{ pg_to_dwh_database }}"
+      - "{{ pg_to_dwh_url }}/"
+  register: pg_to_dwh_check
+  until: pg_to_dwh_check.rc == 0 and pg_to_dwh_check.stdout | trim == '1'
+  retries: 5
+  delay: 3
+  changed_when: false
+
+- name: Planifier l'envoi quotidien (cron)
+  ansible.builtin.cron:
+    name: Envoi PostgreSQL vers l'entrepôt ClickHouse
+    cron_file: pg_to_dwh
+    user: root
+    minute: "{{ pg_to_dwh_cron_minute }}"
+    hour: "{{ pg_to_dwh_cron_hour }}"
+    job: "/usr/local/sbin/pg_to_dwh.sh > /dev/null 2>> {{ pg_to_dwh_log }}"
+
+- name: Lancer un premier envoi pour valider la chaîne complète
+  ansible.builtin.command: /usr/local/sbin/pg_to_dwh.sh
+  args:
+    creates: /var/lib/pg_to_dwh/last_success
+  when: pg_to_dwh_run_after_deploy
