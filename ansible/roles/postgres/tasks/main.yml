@@ -22,10 +22,55 @@
     group: root
     mode: "0750"
 
-- name: Copier le docker-compose livré
+- name: Installer le vérificateur du contrat d'interface
+  ansible.builtin.copy:
+    src: "{{ postgres_contract_checker_src }}"
+    dest: /usr/local/sbin/verifier-compose.sh
+    owner: root
+    group: root
+    mode: "0755"
+
+# Le fichier livré est d'abord déposé à côté, puis vérifié : un fichier non
+# conforme ne remplace jamais celui en service (ni celui utilisé par les sauvegardes).
+- name: Déposer le docker-compose livré (en attente de vérification)
   ansible.builtin.copy:
     src: "{{ postgres_compose_src }}"
+    dest: "{{ postgres_dir }}/docker-compose.livre.yml"
+    owner: root
+    group: root
+    mode: "0640"
+
+- name: Vérifier le contrat d'interface (livraison/README.md)
+  ansible.builtin.command:
+    argv:
+      - /usr/local/sbin/verifier-compose.sh
+      - "{{ postgres_dir }}/docker-compose.livre.yml"
+      - "{{ postgres_service }}"
+  environment:
+    VARIABLES_SUPPLEMENTAIRES: "{{ postgres_env_extra.keys() | join(' ') }}"
+  register: postgres_contract
+  changed_when: false
+  failed_when: false
+
+- name: Afficher le résultat de la vérification
+  ansible.builtin.debug:
+    msg: "{{ postgres_contract.stdout_lines }}"
+  when: postgres_contract.rc != 0 or 'ATTENTION' in postgres_contract.stdout
+
+- name: Refuser une livraison non conforme
+  ansible.builtin.assert:
+    that: postgres_contract.rc == 0
+    fail_msg: >-
+      Le docker-compose livré ne respecte pas le contrat (détail ci-dessus).
+      L'équipe « livraison » peut le vérifier elle-même : livraison/verifier-compose.sh.
+      Rien n'a été modifié sur la VM.
+    quiet: true
+
+- name: Mettre en service le docker-compose livré
+  ansible.builtin.copy:
+    src: "{{ postgres_dir }}/docker-compose.livre.yml"
     dest: "{{ postgres_dir }}/docker-compose.yml"
+    remote_src: true
     owner: root
     group: root
     mode: "0640"
@@ -38,22 +83,6 @@
     group: root
     mode: "0600"
   diff: false  # contient le mot de passe
-
-- name: Lister les services du compose livré
-  ansible.builtin.command: docker compose config --services
-  args:
-    chdir: "{{ postgres_dir }}"
-  register: postgres_services
-  changed_when: false
-
-- name: Vérifier que le service PostgreSQL attendu existe
-  ansible.builtin.assert:
-    that: postgres_service in postgres_services.stdout_lines
-    fail_msg: >-
-      Le compose livré ne contient pas de service « {{ postgres_service }} »
-      (services trouvés : {{ postgres_services.stdout_lines | join(', ') }}).
-      Adapter la variable postgres_service.
-    quiet: true
 
 - name: Démarrer PostgreSQL
   community.docker.docker_compose_v2:

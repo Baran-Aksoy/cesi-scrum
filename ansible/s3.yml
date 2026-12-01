@@ -1,8 +1,9 @@
 ---
-- name: Déployer le stockage S3 (Garage)
+- name: Déployer le stockage S3 (Garage) et l'entrepôt de données (ClickHouse)
   hosts: s3
   become: true
   roles:
     - common
     - docker
     - garage
+    - clickhouse

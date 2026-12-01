@@ -16,6 +16,14 @@ backup_retention_daily: 7     # sauvegardes quotidiennes
 backup_retention_weekly: 4    # sauvegardes du dimanche
 backup_retention_monthly: 12  # sauvegardes du 1er du mois
 
+# --- Entrepôt de données analytique (ClickHouse sur la VM s3) ---
+dwh_database: dwh
+dwh_http_port: 8123
+# Adresse utilisée par la VM BDD pour envoyer les données
+dwh_url: "http://{{ hostvars[groups['s3'][0]]['ansible_host'] }}:{{ dwh_http_port }}"
+dwh_etl_user: etl            # alimentation (VM BDD uniquement)
+dwh_analyst_user: analyste   # lecture seule (outils d'analyse)
+
 # --- Secrets (valeurs dans vault.yml) ---
 postgres_password: "{{ vault_postgres_password }}"
 garage_rpc_secret: "{{ vault_garage_rpc_secret }}"
@@ -26,3 +34,6 @@ s3_backup_secret_key: "{{ vault_s3_backup_secret_key }}"
 # Clé S3 « propriétaire » utilisée uniquement par Ansible pour poser la rétention
 s3_admin_key_id: "{{ vault_s3_admin_key_id }}"
 s3_admin_secret_key: "{{ vault_s3_admin_secret_key }}"
+# Mots de passe ClickHouse
+dwh_etl_password: "{{ vault_dwh_etl_password }}"
+dwh_analyst_password: "{{ vault_dwh_analyst_password }}"

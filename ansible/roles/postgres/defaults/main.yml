@@ -1,6 +1,8 @@
 ---
 # docker-compose livré par l'autre équipe (dossier livraison/ à la racine du projet)
 postgres_compose_src: "{{ playbook_dir }}/../livraison/bdd/docker-compose.yml"
+# Vérificateur du contrat d'interface, fourni avec le contrat (livraison/README.md)
+postgres_contract_checker_src: "{{ playbook_dir }}/../livraison/verifier-compose.sh"
 
 postgres_dir: /opt/bdd        # où le compose est déployé sur la VM
 postgres_service: postgres    # nom du service PostgreSQL dans le compose livré
