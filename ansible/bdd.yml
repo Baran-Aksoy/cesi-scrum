@@ -7,3 +7,4 @@
     - docker
     - postgres
     - pg_backup
+    - api
