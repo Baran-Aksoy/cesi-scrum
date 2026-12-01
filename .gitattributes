@@ -1,0 +1,4 @@
+# Les scripts sont copiés tels quels sur des VMs Linux : un « \r » en fin de
+# ligne casse bash (env: 'bash\r': No such file or directory).
+# Fins de ligne LF imposées, y compris dans une copie de travail sous Windows.
+*.sh text eol=lf
