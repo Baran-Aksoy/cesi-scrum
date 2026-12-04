@@ -1,0 +1,29 @@
+---
+# Prépare une VM Debian neuve installée avec un mot de passe root, où il manque
+# sudo (et parfois python3, nécessaire à Ansible). À lancer UNE fois, avant site.yml :
+#   ansible-playbook bootstrap.yml --ask-become-pass   (mot de passe ROOT de la VM)
+# Sans effet sur une VM déjà prête : on peut le relancer sans risque.
+- name: Préparer une VM neuve (python3, sudo)
+  hosts: all
+  gather_facts: false
+  become: true
+  become_method: ansible.builtin.su
+
+  tasks:
+    # « raw » n'a pas besoin de python sur la VM : c'est justement ce qu'on installe
+    - name: Installer python3 et sudo
+      ansible.builtin.raw: |
+        if command -v python3 > /dev/null && command -v sudo > /dev/null; then
+          echo DEJA_PRET
+        else
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 sudo
+        fi
+      register: bootstrap_packages
+      changed_when: "'DEJA_PRET' not in bootstrap_packages.stdout"
+
+    - name: Donner les droits sudo à l'utilisateur Ansible
+      ansible.builtin.user:
+        name: "{{ ansible_user }}"
+        groups: sudo
+        append: true

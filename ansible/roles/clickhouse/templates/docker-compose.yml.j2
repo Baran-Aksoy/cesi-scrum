@@ -1,0 +1,23 @@
+# {{ ansible_managed }}
+services:
+  clickhouse:
+    image: {{ clickhouse_image }}
+    container_name: clickhouse
+    restart: unless-stopped
+    ports:
+      # Seule l'interface HTTP est exposée ; le protocole natif (9000) reste interne
+      - "{{ clickhouse_http_port }}:8123"
+    volumes:
+      - ./config.d/dwh.xml:/etc/clickhouse-server/config.d/dwh.xml:ro
+      - ./users.d/dwh-users.xml:/etc/clickhouse-server/users.d/dwh-users.xml:ro
+      - {{ clickhouse_data_dir }}:/var/lib/clickhouse
+      - {{ clickhouse_log_dir }}:/var/log/clickhouse-server
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    healthcheck:
+      test: ["CMD", "clickhouse-client", "--query", "SELECT 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3

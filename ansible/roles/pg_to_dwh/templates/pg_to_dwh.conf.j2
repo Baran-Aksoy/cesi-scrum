@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+# Configuration lue par pg_to_dwh.sh
+COMPOSE_DIR="{{ pg_to_dwh_compose_dir }}"
+PG_SERVICE="{{ pg_to_dwh_pg_service }}"
+PG_USER="{{ pg_to_dwh_pg_user }}"
+DATABASES="{{ pg_to_dwh_databases | join(' ') }}"
+EXCLUDE_SCHEMAS="{{ pg_to_dwh_exclude_schemas | join(' ') }}"
+LOG_FILE="{{ pg_to_dwh_log }}"
+HOST_ID="{{ pg_to_dwh_host_id }}"
+CH_URL="{{ pg_to_dwh_url }}"
+CH_DATABASE="{{ pg_to_dwh_database }}"
+CH_TIMEOUT={{ pg_to_dwh_timeout }}

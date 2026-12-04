@@ -1,0 +1,9 @@
+<!-- {{ ansible_managed }} -->
+<clickhouse>
+    <logger>
+        <level>warning</level>
+    </logger>
+    <!-- Petite VM partagée avec Garage : on limite la mémoire du serveur -->
+    <max_server_memory_usage_to_ram_ratio>{{ clickhouse_max_ram_ratio }}</max_server_memory_usage_to_ram_ratio>
+    <mark_cache_size>268435456</mark_cache_size>
+</clickhouse>

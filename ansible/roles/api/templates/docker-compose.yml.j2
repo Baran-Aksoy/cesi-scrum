@@ -1,0 +1,11 @@
+services:
+  api:
+    build: .
+    restart: unless-stopped
+    network_mode: host   # joint PostgreSQL sur 127.0.0.1:5432
+    environment:
+      API_KEY: "{{ api_key }}"
+      # Utilisateur en lecture seule créé par le rôle postgres (pas le superutilisateur)
+      DB_DSN: "host={{ postgres_host_addr }} port={{ postgres_host_port }} dbname={{ postgres_db }} user={{ postgres_api_user }} password={{ postgres_api_password }}"
+    volumes:
+      - ./tls:/tls:ro

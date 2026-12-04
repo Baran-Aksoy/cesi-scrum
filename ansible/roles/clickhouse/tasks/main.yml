@@ -1,0 +1,72 @@
+---
+- name: Créer les répertoires de ClickHouse
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.owner }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: "{{ clickhouse_dir }}", owner: root, mode: "0750"}
+    - {path: "{{ clickhouse_dir }}/config.d", owner: root, mode: "0755"}
+    - {path: "{{ clickhouse_dir }}/users.d", owner: root, mode: "0755"}
+    # uid 101 = utilisateur « clickhouse » de l'image officielle
+    - {path: "{{ clickhouse_data_dir }}", owner: "101", mode: "0700"}
+    - {path: "{{ clickhouse_log_dir }}", owner: "101", mode: "0750"}
+
+- name: Générer la configuration du serveur
+  ansible.builtin.template:
+    src: config.xml.j2
+    dest: "{{ clickhouse_dir }}/config.d/dwh.xml"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Redémarrer ClickHouse
+
+- name: Générer les utilisateurs (empreintes des mots de passe issus du vault)
+  ansible.builtin.template:
+    src: users.xml.j2
+    dest: "{{ clickhouse_dir }}/users.d/dwh-users.xml"
+    owner: root
+    group: "101"
+    mode: "0640"
+  diff: false  # contient les empreintes des mots de passe
+  notify: Redémarrer ClickHouse
+
+- name: Générer le docker-compose de ClickHouse
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ clickhouse_dir }}/docker-compose.yml"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Démarrer ClickHouse
+  community.docker.docker_compose_v2:
+    project_src: "{{ clickhouse_dir }}"
+    state: present
+    pull: missing
+
+- name: Appliquer un éventuel changement de configuration
+  ansible.builtin.meta: flush_handlers
+
+- name: Attendre que ClickHouse réponde
+  ansible.builtin.command:
+    argv: [docker, exec, clickhouse, clickhouse-client, --query, "SELECT 1"]
+  register: clickhouse_ping
+  until: clickhouse_ping.rc == 0
+  retries: 20
+  delay: 3
+  changed_when: false
+
+- name: Chercher la base de l'entrepôt
+  ansible.builtin.command:
+    argv: [docker, exec, clickhouse, clickhouse-client, --query, "EXISTS DATABASE {{ clickhouse_database }}"]
+  register: clickhouse_db_exists
+  changed_when: false
+
+- name: Créer la base de l'entrepôt
+  ansible.builtin.command:
+    argv: [docker, exec, clickhouse, clickhouse-client, --query, "CREATE DATABASE IF NOT EXISTS {{ clickhouse_database }}"]
+  when: clickhouse_db_exists.stdout | trim == '0'
+  changed_when: true

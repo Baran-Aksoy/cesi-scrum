@@ -1,0 +1,25 @@
+-- {{ ansible_managed }}
+-- Utilisateur de l'API : lecture seule (SELECT) sur les schémas {{ postgres_api_schemas | join(', ') }}.
+-- Rejoué à chaque déploiement : crée l'utilisateur s'il manque, remet son mot de passe
+-- (celui du vault) et ses droits, y compris sur les tables créées depuis.
+{% set u = '"' ~ (postgres_api_user | replace('"', '""')) ~ '"' %}
+SELECT CASE WHEN EXISTS (SELECT FROM pg_roles WHERE rolname = '{{ postgres_api_user | replace("'", "''") }}')
+            THEN 'EXISTANT' ELSE 'CREE' END;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{{ postgres_api_user | replace("'", "''") }}') THEN
+    CREATE ROLE {{ u }} LOGIN;
+  END IF;
+END
+$$;
+ALTER ROLE {{ u }} WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION
+  PASSWORD '{{ postgres_api_password | replace("'", "''") }}';
+GRANT CONNECT ON DATABASE "{{ postgres_db | replace('"', '""') }}" TO {{ u }};
+{% for schema in postgres_api_schemas %}
+{% set s = '"' ~ (schema | replace('"', '""')) ~ '"' %}
+GRANT USAGE ON SCHEMA {{ s }} TO {{ u }};
+GRANT SELECT ON ALL TABLES IN SCHEMA {{ s }} TO {{ u }};
+-- Tables créées plus tard par l'utilisateur principal : lisibles par l'API sans redéployer
+ALTER DEFAULT PRIVILEGES FOR ROLE "{{ postgres_user | replace('"', '""') }}" IN SCHEMA {{ s }}
+  GRANT SELECT ON TABLES TO {{ u }};
+{% endfor %}

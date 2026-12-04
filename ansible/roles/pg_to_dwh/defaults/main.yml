@@ -1,0 +1,31 @@
+---
+pg_to_dwh_log: /var/log/pg_to_dwh.log
+
+# Bases PostgreSQL envoyées dans l'entrepôt (chaque table est rechargée en entier)
+pg_to_dwh_databases:
+  - "{{ postgres_db }}"
+# Schémas ignorés, en plus de pg_catalog, information_schema et pg_*
+pg_to_dwh_exclude_schemas: []
+
+# Planification cron : après la sauvegarde de 02:00
+pg_to_dwh_cron_hour: "3"
+pg_to_dwh_cron_minute: "0"
+
+# Durée maximale d'une requête vers ClickHouse (secondes), donc de l'envoi d'une table
+pg_to_dwh_timeout: 3600
+
+# Lancer un premier envoi à la fin du déploiement pour valider la chaîne
+pg_to_dwh_run_after_deploy: true
+
+pg_to_dwh_host_id: "{{ inventory_hostname }}"
+
+# Lien avec le rôle postgres
+pg_to_dwh_compose_dir: "{{ postgres_dir }}"
+pg_to_dwh_pg_service: "{{ postgres_service }}"
+pg_to_dwh_pg_user: "{{ postgres_user }}"
+
+# Accès à l'entrepôt (utilisateur d'alimentation créé par le rôle clickhouse)
+pg_to_dwh_url: "{{ dwh_url }}"
+pg_to_dwh_database: "{{ dwh_database }}"
+pg_to_dwh_user: "{{ dwh_etl_user }}"
+pg_to_dwh_password: "{{ dwh_etl_password }}"

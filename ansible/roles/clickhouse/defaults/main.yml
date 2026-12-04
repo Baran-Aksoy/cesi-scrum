@@ -1,0 +1,26 @@
+---
+# Version LTS de ClickHouse (entrepôt de données analytique, orienté colonnes)
+clickhouse_image: clickhouse/clickhouse-server:25.8
+
+clickhouse_dir: /opt/clickhouse              # docker-compose.yml + configuration
+clickhouse_data_dir: /srv/clickhouse/data    # données (tables)
+clickhouse_log_dir: /srv/clickhouse/logs     # journaux du serveur
+
+# Port HTTP exposé : envoi des données (VM BDD) et outils d'analyse (DBeaver, Metabase, Grafana…)
+clickhouse_http_port: "{{ dwh_http_port }}"
+clickhouse_database: "{{ dwh_database }}"
+
+# Part maximale de la RAM de la VM utilisée par ClickHouse (la VM héberge aussi Garage)
+clickhouse_max_ram_ratio: 0.5
+
+# Utilisateur d'alimentation : écrit dans la base de l'entrepôt, seulement depuis la VM BDD
+clickhouse_etl_user: "{{ dwh_etl_user }}"
+clickhouse_etl_password: "{{ dwh_etl_password }}"
+clickhouse_etl_networks:
+  - "{{ hostvars[groups['bdd'][0]]['ansible_host'] }}"
+
+# Utilisateur d'analyse : lecture seule, depuis n'importe quelle adresse
+clickhouse_analyst_user: "{{ dwh_analyst_user }}"
+clickhouse_analyst_password: "{{ dwh_analyst_password }}"
+clickhouse_analyst_networks:
+  - "::/0"

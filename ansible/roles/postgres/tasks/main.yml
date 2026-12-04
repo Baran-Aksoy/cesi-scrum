@@ -22,10 +22,55 @@
     group: root
     mode: "0750"
 
-- name: Copier le docker-compose livré
+- name: Installer le vérificateur du contrat d'interface
+  ansible.builtin.copy:
+    src: "{{ postgres_contract_checker_src }}"
+    dest: /usr/local/sbin/verifier-compose.sh
+    owner: root
+    group: root
+    mode: "0755"
+
+# Le fichier livré est d'abord déposé à côté, puis vérifié : un fichier non
+# conforme ne remplace jamais celui en service (ni celui utilisé par les sauvegardes).
+- name: Déposer le docker-compose livré (en attente de vérification)
   ansible.builtin.copy:
     src: "{{ postgres_compose_src }}"
+    dest: "{{ postgres_dir }}/docker-compose.livre.yml"
+    owner: root
+    group: root
+    mode: "0640"
+
+- name: Vérifier le contrat d'interface (livraison/README.md)
+  ansible.builtin.command:
+    argv:
+      - /usr/local/sbin/verifier-compose.sh
+      - "{{ postgres_dir }}/docker-compose.livre.yml"
+      - "{{ postgres_service }}"
+  environment:
+    VARIABLES_SUPPLEMENTAIRES: "{{ postgres_env_extra.keys() | join(' ') }}"
+  register: postgres_contract
+  changed_when: false
+  failed_when: false
+
+- name: Afficher le résultat de la vérification
+  ansible.builtin.debug:
+    msg: "{{ postgres_contract.stdout_lines }}"
+  when: postgres_contract.rc != 0 or 'ATTENTION' in postgres_contract.stdout
+
+- name: Refuser une livraison non conforme
+  ansible.builtin.assert:
+    that: postgres_contract.rc == 0
+    fail_msg: >-
+      Le docker-compose livré ne respecte pas le contrat (détail ci-dessus).
+      L'équipe « livraison » peut le vérifier elle-même : livraison/verifier-compose.sh.
+      Rien n'a été modifié sur la VM.
+    quiet: true
+
+- name: Mettre en service le docker-compose livré
+  ansible.builtin.copy:
+    src: "{{ postgres_dir }}/docker-compose.livre.yml"
     dest: "{{ postgres_dir }}/docker-compose.yml"
+    remote_src: true
     owner: root
     group: root
     mode: "0640"
@@ -38,22 +83,6 @@
     group: root
     mode: "0600"
   diff: false  # contient le mot de passe
-
-- name: Lister les services du compose livré
-  ansible.builtin.command: docker compose config --services
-  args:
-    chdir: "{{ postgres_dir }}"
-  register: postgres_services
-  changed_when: false
-
-- name: Vérifier que le service PostgreSQL attendu existe
-  ansible.builtin.assert:
-    that: postgres_service in postgres_services.stdout_lines
-    fail_msg: >-
-      Le compose livré ne contient pas de service « {{ postgres_service }} »
-      (services trouvés : {{ postgres_services.stdout_lines | join(', ') }}).
-      Adapter la variable postgres_service.
-    quiet: true
 
 - name: Démarrer PostgreSQL
   community.docker.docker_compose_v2:
@@ -74,3 +103,71 @@
   retries: 20
   delay: 3
   changed_when: false
+
+# --- Connexion de l'API (contrat C8 : port 5432 publié sur la VM) ---
+- name: Trouver l'adresse de PostgreSQL sur la VM (port publié)
+  ansible.builtin.command:
+    argv: [docker, compose, port, "{{ postgres_service }}", "5432"]
+  args:
+    chdir: "{{ postgres_dir }}"
+  register: postgres_published
+  changed_when: false
+
+- name: Retenir l'adresse de PostgreSQL pour l'API
+  ansible.builtin.set_fact:
+    # 0.0.0.0 / :: (toutes les interfaces) -> on passe par 127.0.0.1
+    postgres_host_addr: >-
+      {{ '127.0.0.1' if (postgres_published.stdout | trim).rsplit(':', 1)[0] in ['0.0.0.0', '[::]', '::', '']
+         else (postgres_published.stdout | trim).rsplit(':', 1)[0] }}
+    postgres_host_port: "{{ (postgres_published.stdout | trim).rsplit(':', 1)[1] }}"
+
+- name: Vérifier que PostgreSQL répond sur la VM
+  ansible.builtin.wait_for:
+    host: "{{ postgres_host_addr }}"
+    port: "{{ postgres_host_port | int }}"
+    timeout: 30
+
+- name: Créer l'utilisateur PostgreSQL de l'API (lecture seule)
+  ansible.builtin.command:
+    argv: [docker, compose, exec, -T, "{{ postgres_service }}",
+           psql, -U, "{{ postgres_user }}", -d, "{{ postgres_db }}", -qAtX, -v, ON_ERROR_STOP=1]
+    # SQL (avec le mot de passe) envoyé sur l'entrée standard : invisible dans « ps »
+    stdin: "{{ lookup('ansible.builtin.template', 'api_user.sql.j2') }}"
+  args:
+    chdir: "{{ postgres_dir }}"
+  register: postgres_api_sql
+  changed_when: "'CREE' in postgres_api_sql.stdout_lines"
+  no_log: true  # contient le mot de passe de l'API
+  when: postgres_api_user | length > 0
+
+- name: Trouver l'image du service PostgreSQL (pour le client psql du test)
+  ansible.builtin.command: docker compose config --format json
+  args:
+    chdir: "{{ postgres_dir }}"
+  register: postgres_compose_config
+  changed_when: false
+  no_log: true  # la configuration contient le mot de passe du .env
+  when: postgres_api_user | length > 0
+
+# Même chemin que l'API : depuis la VM, par le port publié, avec mot de passe.
+# (Dans le conteneur, 127.0.0.1 est en « trust » : le mot de passe n'y serait pas vérifié.)
+- name: Vérifier la connexion de l'API (port publié, utilisateur, mot de passe)
+  ansible.builtin.command:
+    argv: [docker, run, --rm, -i, --network, host, --entrypoint, sh,
+           "{{ (postgres_compose_config.stdout | from_json).services[postgres_service].image }}", -c,
+           'read -r PGPASSWORD && export PGPASSWORD &&
+            psql -h "$1" -p "$2" -U "$3" -d "$4" -qAtX -v ON_ERROR_STOP=1 -c "SELECT current_user"',
+           sh, "{{ postgres_host_addr }}", "{{ postgres_host_port }}", "{{ postgres_api_user }}", "{{ postgres_db }}"]
+    stdin: "{{ postgres_api_password }}"
+  register: postgres_api_check
+  changed_when: false
+  failed_when: postgres_api_check.rc != 0 or postgres_api_check.stdout | trim != postgres_api_user
+  no_log: true
+  when: postgres_api_user | length > 0
+
+- name: Afficher les paramètres de connexion de l'API
+  ansible.builtin.debug:
+    msg: >-
+      API -> host={{ postgres_host_addr }} port={{ postgres_host_port }}
+      dbname={{ postgres_db }} user={{ postgres_api_user }} (mot de passe : vault_postgres_api_password)
+  when: postgres_api_user | length > 0

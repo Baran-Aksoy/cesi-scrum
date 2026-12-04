@@ -1,5 +1,5 @@
 ---
-- name: Déployer PostgreSQL et ses sauvegardes
+- name: Déployer PostgreSQL, ses sauvegardes et l'envoi vers l'entrepôt
   hosts: bdd
   become: true
   roles:
@@ -7,3 +7,5 @@
     - docker
     - postgres
     - pg_backup
+    - pg_to_dwh
+    - api

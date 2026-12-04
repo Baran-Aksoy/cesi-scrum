@@ -1,0 +1,50 @@
+<!-- {{ ansible_managed }} -->
+<clickhouse>
+    <profiles>
+        <!-- Lecture seule qui laisse les outils (Grafana, Metabase, DBeaver…)
+             ajuster leurs réglages de session ; l'écriture reste interdite par les droits -->
+        <analyse>
+            <readonly>2</readonly>
+        </analyse>
+    </profiles>
+
+    <users>
+        <!-- Utilisateur par défaut (sans mot de passe) : uniquement depuis le conteneur -->
+        <default>
+            <networks replace="replace">
+                <ip>::1</ip>
+                <ip>127.0.0.1</ip>
+            </networks>
+        </default>
+
+        <!-- Alimentation de l'entrepôt depuis la VM BDD -->
+        <{{ clickhouse_etl_user }}>
+            <password_sha256_hex>{{ clickhouse_etl_password | hash('sha256') }}</password_sha256_hex>
+            <networks>
+{% for net in clickhouse_etl_networks %}
+                <ip>{{ net }}</ip>
+{% endfor %}
+            </networks>
+            <profile>default</profile>
+            <quota>default</quota>
+            <grants>
+                <query>GRANT ALL ON {{ clickhouse_database }}.*</query>
+            </grants>
+        </{{ clickhouse_etl_user }}>
+
+        <!-- Analyse : lecture seule -->
+        <{{ clickhouse_analyst_user }}>
+            <password_sha256_hex>{{ clickhouse_analyst_password | hash('sha256') }}</password_sha256_hex>
+            <networks>
+{% for net in clickhouse_analyst_networks %}
+                <ip>{{ net }}</ip>
+{% endfor %}
+            </networks>
+            <profile>analyse</profile>
+            <quota>default</quota>
+            <grants>
+                <query>GRANT SELECT ON {{ clickhouse_database }}.*</query>
+            </grants>
+        </{{ clickhouse_analyst_user }}>
+    </users>
+</clickhouse>
